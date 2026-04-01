@@ -398,9 +398,50 @@ def read_cif(fileobj, index, store_tags=False, primitive_cell=False,
     atom's chemical symbol will be that of the most dominant species.
     """
     blocks = parse_cif(fileobj)
+
+    def _is_mmcif_block(tags):
+        mmcif_markers = ['_atom_site.', '_pdbx_', '_entity_poly.',
+                         '_struct_asym.', '_audit_conform.dict_name']
+        return any(key.startswith(marker)
+                   for key in tags.keys()
+                   for marker in mmcif_markers)
+
     # Find all CIF blocks with valid crystal data
     images = []
     for name, tags in blocks:
+        if _is_mmcif_block(tags):
+            from ase.io.mmcif import (
+                _add_biomolecular_arrays,
+                _build_basic_atoms,
+                _get_atom_site_length,
+                _normalize_mmcif_tags,
+                _select_model_tags,
+                _split_model_indices)
+
+            natoms = _get_atom_site_length(tags)
+            if natoms is None or natoms == 0:
+                continue
+
+            for atom_indices in _split_model_indices(tags, natoms):
+                model_tags = _select_model_tags(tags, atom_indices, natoms)
+                normalized_tags = _normalize_mmcif_tags(model_tags)
+                try:
+                    atoms = tags2atoms(normalized_tags, store_tags=False,
+                                       primitive_cell=primitive_cell,
+                                       subtrans_included=subtrans_included,
+                                       fractional_occupancies=fractional_occupancies)
+                except (AttributeError, KeyError, RuntimeError, ValueError):
+                    try:
+                        atoms = _build_basic_atoms(normalized_tags)
+                    except (KeyError, RuntimeError, ValueError):
+                        continue
+
+                if store_tags:
+                    atoms.info.update(normalized_tags.copy())
+                _add_biomolecular_arrays(atoms, model_tags)
+                images.append(atoms)
+            continue
+
         try:
             atoms = tags2atoms(tags, store_tags, primitive_cell,
                                subtrans_included,

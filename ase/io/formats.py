@@ -93,6 +93,7 @@ all_formats = {
     'lammps-data': ('LAMMPS data file', '1F'),
     'magres': ('MAGRES ab initio NMR data file', '1F'),
     'mol': ('MDL Molfile', '1F'),
+    'mmcif': ('mmCIF / PDBx file', '+F'),
     'mp4': ('MP4 animation', '+S'),
     'mustem': ('muSTEM xtl file', '1F'),
     'netcdftrajectory': ('AMBER NetCDF trajectory file', '+S'),
@@ -175,11 +176,13 @@ extension2format = {
     'gro': 'gromacs',
     'log': 'gaussian-out',
     'md': 'castep-md',
+    'mmcif': 'mmcif',
     'nw': 'nwchem',
     'out': 'espresso-out',
     'pwo': 'espresso-out',
     'pwi': 'espresso-in',
     'pdb': 'proteindatabank',
+    'pdbx': 'mmcif',
     'shelx': 'res',
     'in': 'aims',
     'poscar': 'vasp',
@@ -615,8 +618,12 @@ def filetype(filename, read=True, guess=True):
 
         if '.' in basename:
             ext = os.path.splitext(basename)[1].strip('.').lower()
-            if ext in ['xyz', 'cube', 'json', 'cif']:
+            if ext in ['xyz', 'cube', 'json']:
                 return ext
+            if ext in ['mmcif', 'pdbx']:
+                return 'mmcif'
+            if ext == 'cif' and not read:
+                return 'cif'
 
         if 'POSCAR' in basename or 'CONTCAR' in basename:
             return 'vasp'
@@ -708,6 +715,14 @@ def filetype(filename, read=True, guess=True):
                            b'&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&\n')]:
         if magic in data:
             return format
+
+    if ext == 'cif':
+        lower = data.lower()
+        mmcif_markers = [b'_atom_site.', b'_pdbx_', b'_entity_poly.',
+                         b'_struct_asym.', b'_audit_conform.dict_name']
+        if any(marker in lower for marker in mmcif_markers):
+            return 'mmcif'
+        return 'cif'
 
     format = extension2format.get(ext)
     if format is None and guess:
